@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sistema Académico Multigrado</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body class="bg-slate-50 font-sans">
+
+    <div id="loginSection" class="min-h-screen flex items-center justify-center p-4">
+        <div class="bg-white p-8 rounded-3xl shadow-2xl w-full max-w-md border border-gray-100">
+            <h1 class="text-3xl font-black text-center text-blue-800 mb-2">Portal Escolar</h1>
+            <p class="text-center text-gray-400 mb-8 text-sm">Ingresa con tu ID de estudiante o profesor</p>
+            <div class="space-y-4">
+                <input type="text" id="userId" placeholder="ID de Usuario" class="w-full px-5 py-4 rounded-2xl border-2 border-gray-100 focus:border-blue-500 outline-none transition-all">
+                <div id="pinContainer" class="hidden">
+                    <input type="password" id="userPin" placeholder="PIN de Seguridad" class="w-full px-5 py-4 rounded-2xl border-2 border-gray-100 focus:border-blue-500 outline-none transition-all">
+                </div>
+                <button onclick="iniciarSesion()" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-black py-4 rounded-2xl shadow-lg transition-transform active:scale-95">INGRESAR</button>
+                <p id="errorMsg" class="text-red-500 text-center hidden font-bold text-sm">Datos incorrectos. Verifica e intenta de nuevo.</p>
+            </div>
+        </div>
+    </div>
+
+    <div id="profPanel" class="hidden p-4 md:p-10">
+        <div class="max-w-6xl mx-auto bg-white rounded-3xl shadow-xl p-6 md:p-10">
+            <div class="flex flex-col md:flex-row justify-between items-start md:items-center mb-8 gap-4">
+                <div>
+                    <h2 class="text-3xl font-black text-gray-800">Panel Docente</h2>
+                    <p class="text-gray-500">Gestión de calificaciones por grupo</p>
+                </div>
+                <div class="flex items-center gap-3">
+                    <label class="font-bold text-gray-600">Filtrar por Grado:</label>
+                    <select id="filtroGrado" onchange="cargarDatosProfesor()" class="p-3 border-2 rounded-xl bg-gray-50 font-bold text-blue-700 outline-none border-blue-100">
+                        <option value="todos">Todos los Grados</option>
+                        <option value="6a">6A</option>
+                        <option value="6b">6B</option>
+                        <option value="7a">7A</option>
+                        <option value="7b">7B</option>
+                    </select>
+                    <button onclick="location.reload()" class="ml-4 text-red-400 hover:text-red-600 font-bold">Salir</button>
+                </div>
+            </div>
+
+            <div class="overflow-x-auto">
+                <table class="w-full text-left">
+                    <thead>
+                        <tr class="text-gray-400 text-xs uppercase tracking-widest border-b">
+                            <th class="py-4 px-2">Estudiante / Grado</th>
+                            <th class="py-4 px-2">Materia</th>
+                            <th class="py-4 px-2 text-center">Nota</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tablaProfesor" class="divide-y divide-gray-50"></tbody>
+                </table>
+            </div>
+            <button onclick="guardarNotas()" class="mt-8 w-full bg-emerald-500 hover:bg-emerald-600 text-white font-black py-5 rounded-2xl shadow-xl transition-all transform hover:scale-[1.01]">GUARDAR CAMBIOS EN LA NUBE</button>
+        </div>
+    </div>
+
+    <div id="estPanel" class="hidden p-4 min-h-screen flex items-center justify-center">
+        <div class="bg-white rounded-[2rem] shadow-2xl w-full max-w-lg overflow-hidden border border-gray-100">
+            <div class="bg-gradient-to-br from-blue-700 to-indigo-900 p-10 text-white relative">
+                <div class="absolute top-4 right-4 bg-white/20 px-3 py-1 rounded-full text-xs font-bold uppercase tracking-widest" id="stBadgeGrado">---</div>
+                <h2 id="stNombre" class="text-3xl font-black mb-1">---</h2>
+                <p id="stID" class="opacity-60 text-sm font-mono">ID: ---</p>
+            </div>
+            <div class="p-8">
+                <div id="stContenedorNotas" class="space-y-4"></div>
+                <div class="mt-10 pt-8 border-t flex justify-between items-end">
+                    <div>
+                        <p class="text-[10px] text-gray-400 font-black uppercase tracking-widest mb-1">Promedio General</p>
+                        <p id="stPromedio" class="text-5xl font-black text-blue-700">0.0</p>
+                    </div>
+                    <button onclick="location.reload()" class="bg-gray-100 hover:bg-red-50 text-gray-400 hover:text-red-500 p-3 rounded-xl transition-colors font-bold">Cerrar Sesión</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // CONFIGURACIÓN DE CONEXIÓN
+        const DB_URL = "https://xclfpmuhweepwgbctsrk.supabase.co"; 
+        const DB_KEY = "sb_publishable_w_PATX2Lf0yHXU1Jl9ULLA_aHXqUMJH"; 
+        const _supabase = supabase.createClient(DB_URL, DB_KEY);
+
+        async function iniciarSesion() {
+            const idInput = document.getElementById('userId').value.trim();
+            const pinInput = document.getElementById('userPin').value;
+            const errorElement = document.getElementById('errorMsg');
+
+            const { data: usuario, error } = await _supabase.from('perfiles').select('*').eq('id_usuario', idInput).single();
+
+            if (error || !usuario) {
+                errorElement.classList.remove('hidden');
+                return;
+            }
+
+            if (usuario.rol === 'profesor') {
+                const pinContainer = document.getElementById('pinContainer');
+                if (pinContainer.classList.contains('hidden')) {
+                    pinContainer.classList.remove('hidden');
+                    return;
+                }
+                if (usuario.pin !== pinInput) {
+                    alert("PIN incorrecto");
+                    return;
+                }
+                cargarDatosProfesor();
+            } else {
+                mostrarPanelEstudiante(usuario);
+            }
+        }
+
+        async function mostrarPanelEstudiante(user) {
+            document.getElementById('loginSection').classList.add('hidden');
+            document.getElementById('estPanel').classList.remove('hidden');
+            document.getElementById('stNombre').innerText = user.nombre;
+            document.getElementById('stID').innerText = "ID: " + user.id_usuario;
+            document.getElementById('stBadgeGrado').innerText = user.grado || 'S.G';
+
+            const { data: notas } = await _supabase.from('notas').select('*').eq('id_estudiante', user.id_usuario);
+            
+            let html = '';
+            let suma = 0;
+            if(notas && notas.length > 0) {
+                notas.forEach(n => {
+                    suma += parseFloat(n.valor);
+                    const colorClase = n.valor >= 3 ? 'text-emerald-600' : 'text-red-600';
+                    const bgClase = n.valor >= 3 ? 'bg-emerald-50' : 'bg-red-50';
+                    html += `
+                    <div class="flex justify-between items-center p-5 ${bgClase} rounded-2xl border border-white shadow-sm">
+                        <span class="font-bold text-gray-700">${n.materia}</span>
+                        <span class="text-3xl font-black ${colorClase}">${parseFloat(n.valor).toFixed(1)}</span>
+                    </div>`;
+                });
+                document.getElementById('stPromedio').innerText = (suma / notas.length).toFixed(1);
+            } else {
+                html = '<p class="text-center text-gray-400 py-10 italic font-medium">No hay calificaciones registradas aún.</p>';
+            }
+            document.getElementById('stContenedorNotas').innerHTML = html;
+        }
+
+        async function cargarDatosProfesor() {
+            document.getElementById('loginSection').classList.add('hidden');
+            document.getElementById('profPanel').classList.remove('hidden');
+            
+            const grado = document.getElementById('filtroGrado').value;
+            let query = _supabase.from('notas').select('*, perfiles(nombre, grado)');
+            
+            const { data: lista } = await query;
+            
+            let html = '';
+            // Filtramos en el cliente para asegurar compatibilidad total
+            const filtrada = grado === 'todos' ? lista : lista.filter(n => n.perfiles?.grado?.toLowerCase() === grado.toLowerCase());
+
+            filtrada.forEach(n => {
+                html += `
+                <tr class="hover:bg-slate-50 transition-colors">
+                    <td class="py-5 px-2">
+                        <p class="font-black text-gray-800">${n.perfiles?.nombre || 'Sin nombre'}</p>
+                        <span class="text-[10px] bg-blue-600 text-white px-2 py-0.5 rounded-md font-bold uppercase">${n.perfiles?.grado || 'N/A'}</span>
+                    </td>
+                    <td class="py-5 px-2 font-medium text-gray-500">${n.materia}</td>
+                    <td class="py-5 px-2 text-center">
+                        <input type="number" step="0.1" value="${n.valor}" data-id="${n.id}" 
+                               class="nota-input w-24 p-3 border-2 rounded-2xl text-center font-black text-xl focus:border-blue-500 outline-none transition-all shadow-inner">
+                    </td>
+                </tr>`;
+            });
+            document.getElementById('tablaProfesor').innerHTML = html || '<tr><td colspan="3" class="text-center py-10 text-gray-400">No se encontraron estudiantes en este grado.</td></tr>';
+        }
+
+        async function guardarNotas() {
+            const inputs = document.querySelectorAll('.nota-input');
+            const btn = event.target;
+            btn.innerText = "PROCESANDO...";
+            btn.disabled = true;
+
+            for (let input of inputs) {
+                await _supabase.from('notas').update({ valor: parseFloat(input.value) }).eq('id', input.dataset.id);
+            }
+
+            alert("¡Base de datos actualizada correctamente!");
+            btn.innerText = "GUARDAR TODOS LOS CAMBIOS";
+            btn.disabled = false;
+            cargarDatosProfesor();
+        }
+    </script>
+</body>
+</html>
